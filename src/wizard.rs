@@ -27,6 +27,7 @@
 //! interactive half is thin stdin/stdout prompting and never runs without a TTY.
 
 use crate::agentmgr::{AgentManager, Mode};
+use crate::app::keymap::normalize_layout;
 use crate::config::{self, yaml_args, yaml_scalar};
 use crate::workspacemgr::WorkspaceManager;
 use anyhow::{Context, Result};
@@ -192,7 +193,10 @@ fn select_kind(existing: Option<InitKind>) -> Result<Option<InitKind>> {
     let result = loop {
         draw_kind_rows(&mut out, selected, existing)?;
         match event::read()? {
-            Event::Key(k) if k.kind == KeyEventKind::Press => match (k.code, k.modifiers) {
+            Event::Key(k) if k.kind == KeyEventKind::Press => match (
+                normalize_layout(k).code,
+                k.modifiers,
+            ) {
                 (KeyCode::Up, _)
                 | (KeyCode::Down, _)
                 | (KeyCode::Char('j'), _)
@@ -395,7 +399,10 @@ fn agent_select_loop(out: &mut io::Stdout, m: &mut AgentManager, height: u16) ->
         draw_agent_rows(out, m, height, first)?;
         first = false;
         match event::read()? {
-            Event::Key(k) if k.kind == KeyEventKind::Press => match (k.code, k.modifiers) {
+            Event::Key(k) if k.kind == KeyEventKind::Press => match (
+                normalize_layout(k).code,
+                k.modifiers,
+            ) {
                 (KeyCode::Up, _) | (KeyCode::Char('k'), _) => m.move_cursor(-1),
                 (KeyCode::Down, _) | (KeyCode::Char('j'), _) => m.move_cursor(1),
                 (KeyCode::Char(' '), _) => m.toggle_enabled(),
@@ -495,7 +502,10 @@ fn workspace_select_loop(
         match event::read()? {
             // Plain typing goes to the search bar (as in the TUI overlay and the
             // `mmux attach` picker), so the letter shortcuts live on chords here too.
-            Event::Key(k) if k.kind == KeyEventKind::Press => match (k.code, k.modifiers) {
+            Event::Key(k) if k.kind == KeyEventKind::Press => match (
+                normalize_layout(k).code,
+                k.modifiers,
+            ) {
                 (KeyCode::Char('c'), KeyModifiers::CONTROL) => return Ok(false),
                 (KeyCode::Up, mods) | (KeyCode::Down, mods)
                     if mods.intersects(
@@ -516,10 +526,12 @@ fn workspace_select_loop(
                         return Ok(false);
                     }
                 }
-                (KeyCode::Char(c), mods)
+                (KeyCode::Char(_), mods)
                     if !mods.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
                 {
-                    m.push_filter(c)
+                    if let KeyCode::Char(c) = k.code {
+                        m.push_filter(c)
+                    }
                 }
                 _ => {}
             },

@@ -8,6 +8,8 @@ use super::overlay::{Overlay, PromptKind};
 use super::App;
 use crate::control::{CommitThen, ScheduledInfo};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+
+use super::keymap::normalize_layout;
 use std::env;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -253,6 +255,7 @@ impl App {
         let Some(Overlay::Schedule(mut form)) = self.overlay.take() else {
             return;
         };
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Esc | KeyCode::Char('q') => {}
             KeyCode::Left | KeyCode::Up | KeyCode::Char('h') | KeyCode::Char('k') => {

@@ -113,6 +113,61 @@ pub fn encode_key(k: &KeyEvent, modes: KeyModes) -> Vec<u8> {
     out
 }
 
+/// Map a Cyrillic letter typed under the Russian (ЙЦУКЕН) layout to the Latin key on
+/// the same physical key, so mmux's own shortcuts work in any layout. Only mmux's key
+/// handlers call this — pane input is forwarded verbatim so Cyrillic text still types.
+pub(crate) fn normalize_layout(k: KeyEvent) -> KeyEvent {
+    let KeyCode::Char(c) = k.code else {
+        return k;
+    };
+    let lower = c.to_lowercase().next().unwrap_or(c);
+    let latin = match lower {
+        'й' => 'q',
+        'ц' => 'w',
+        'у' => 'e',
+        'к' => 'r',
+        'е' => 't',
+        'н' => 'y',
+        'г' => 'u',
+        'ш' => 'i',
+        'щ' => 'o',
+        'з' => 'p',
+        'х' => '[',
+        'ъ' => ']',
+        'ф' => 'a',
+        'ы' => 's',
+        'в' => 'd',
+        'а' => 'f',
+        'п' => 'g',
+        'р' => 'h',
+        'о' => 'j',
+        'л' => 'k',
+        'д' => 'l',
+        'ж' => ';',
+        'э' => '\'',
+        'я' => 'z',
+        'ч' => 'x',
+        'с' => 'c',
+        'м' => 'v',
+        'и' => 'b',
+        'т' => 'n',
+        'ь' => 'm',
+        'б' => ',',
+        'ю' => '.',
+        'ё' => '`',
+        _ => return k,
+    };
+    let latin = if c.is_uppercase() {
+        latin.to_ascii_uppercase()
+    } else {
+        latin
+    };
+    KeyEvent {
+        code: KeyCode::Char(latin),
+        ..k
+    }
+}
+
 /// Parse a tmux-style key name — `Enter`, `Escape`, `Tab`, `BSpace`, `Up`, `PageDown`,
 /// `F5`, `Space`, a single character, optionally prefixed by `C-` (Ctrl), `M-` (Alt)
 /// and `S-` (Shift): `C-c`, `M-x`, `S-Enter` — into the key event [`encode_key`] turns
@@ -336,6 +391,25 @@ mod tests {
             parse_key_name("S-Enter").unwrap().modifiers,
             KeyModifiers::SHIFT
         );
+    }
+
+    #[test]
+    fn cyrillic_layout_maps_to_latin_keys() {
+        let norm = |c, mods| normalize_layout(key(KeyCode::Char(c), mods)).code;
+        assert_eq!(norm('о', KeyModifiers::NONE), KeyCode::Char('j'));
+        assert_eq!(norm('ы', KeyModifiers::NONE), KeyCode::Char('s'));
+        assert_eq!(norm('О', KeyModifiers::SHIFT), KeyCode::Char('J'));
+        assert_eq!(norm('Й', KeyModifiers::SHIFT), KeyCode::Char('Q'));
+        assert_eq!(norm('х', KeyModifiers::NONE), KeyCode::Char('['));
+        assert_eq!(norm('ъ', KeyModifiers::NONE), KeyCode::Char(']'));
+        // Latin and non-character keys are untouched.
+        assert_eq!(norm('j', KeyModifiers::NONE), KeyCode::Char('j'));
+        let up = normalize_layout(key(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(up.code, KeyCode::Up);
+        // Modifiers survive the mapping.
+        let ctrl = normalize_layout(key(KeyCode::Char('с'), KeyModifiers::CONTROL));
+        assert_eq!(ctrl.code, KeyCode::Char('c'));
+        assert_eq!(ctrl.modifiers, KeyModifiers::CONTROL);
     }
 
     #[test]

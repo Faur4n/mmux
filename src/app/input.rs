@@ -2,7 +2,7 @@
 //! (focus routing, hamburger buttons, scrollback wheel) and paste.
 
 use super::git::Section;
-use super::keymap::{encode_key, KeyModes};
+use super::keymap::{encode_key, normalize_layout, KeyModes};
 use super::nav::Nav;
 use super::overlay::Overlay;
 use super::procform::Step;
@@ -39,7 +39,9 @@ impl App {
         // Global Ctrl+P raises the fuzzy file picker from anywhere. This deliberately
         // shadows an in-pane Ctrl+P (shell/readline previous-command) — the chosen
         // tradeoff for matching the user's shell muscle memory.
-        if k.code == KeyCode::Char('p') && k.modifiers.contains(KeyModifiers::CONTROL) {
+        if normalize_layout(k).code == KeyCode::Char('p')
+            && k.modifiers.contains(KeyModifiers::CONTROL)
+        {
             self.pending_leader = false; // don't leave a half-entered Ctrl-b chord armed
             self.open_picker();
             return;
@@ -54,7 +56,9 @@ impl App {
             self.leader_command(k);
             return;
         }
-        if k.code == KeyCode::Char('b') && k.modifiers.contains(KeyModifiers::CONTROL) {
+        if normalize_layout(k).code == KeyCode::Char('b')
+            && k.modifiers.contains(KeyModifiers::CONTROL)
+        {
             self.pending_leader = true;
             return;
         }
@@ -72,6 +76,7 @@ impl App {
     /// still occupying the main pane. `b` sends a literal `Ctrl-b`, but only a focused
     /// pane has anywhere to send it (`send_focused` is a no-op otherwise).
     fn leader_command(&mut self, k: KeyEvent) {
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Char('d') => crate::tmux::detach(),
             KeyCode::Char('c') => self.enter_native_copy(),
@@ -118,6 +123,7 @@ impl App {
     }
 
     fn key_sidebar(&mut self, k: KeyEvent) {
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Char('q') => self.request_quit(),
             KeyCode::Char('j') | KeyCode::Down => self.move_sel(1),
@@ -173,6 +179,7 @@ impl App {
         // (vi/less-style) rather than reaching any underlying PTY, and Esc/q/h close
         // it back to the git panel it came from.
         if self.diff.is_some() {
+            let k = normalize_layout(k);
             let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
             match k.code {
                 KeyCode::Char('j') | KeyCode::Down => self.diff_scroll(1),
@@ -208,6 +215,7 @@ impl App {
     /// Keys for the native git panel (`Focus::Right`): navigation + git actions.
     /// There are no pane bytes here, so Esc/h/Tab simply return to the sidebar.
     fn key_git(&mut self, k: KeyEvent) {
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Char('j') | KeyCode::Down => {
                 if let Some(g) = self.active_git_mut() {

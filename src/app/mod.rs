@@ -18,7 +18,7 @@ mod diff;
 mod git;
 mod highlight;
 mod input;
-mod keymap;
+pub(crate) mod keymap;
 mod lifecycle;
 mod nav;
 mod overlay;

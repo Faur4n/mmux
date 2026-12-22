@@ -10,6 +10,7 @@
 //! every key (see [`App::overlay_key`]); the rendering lives in [`super::view::overlay`].
 
 use super::git::first_line;
+use super::keymap::normalize_layout;
 use super::procform::{ProcForm, Step};
 use super::App;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -242,7 +243,7 @@ impl App {
         let act = match &mut self.overlay {
             // The fuzzy file picker: type to filter, ↑/↓ (or Ctrl-p/n, Ctrl-k/j) to
             // move, ⏎ opens the highlighted file, Esc cancels.
-            Some(Overlay::Picker(p)) => match k.code {
+            Some(Overlay::Picker(p)) => match normalize_layout(k).code {
                 KeyCode::Esc => Act::Close,
                 KeyCode::Enter => match p.selected() {
                     Some(path) => Act::OpenFile(p.project, path.to_string()),
@@ -269,9 +270,11 @@ impl App {
                     p.recompute();
                     Act::None
                 }
-                KeyCode::Char(c) if !ctrl => {
-                    p.query.push(c);
-                    p.recompute();
+                KeyCode::Char(_) if !ctrl => {
+                    if let KeyCode::Char(c) = k.code {
+                        p.query.push(c);
+                        p.recompute();
+                    }
                     Act::None
                 }
                 _ => Act::None,
@@ -281,7 +284,7 @@ impl App {
                 kind,
                 generation,
                 ..
-            }) => match k.code {
+            }) => match normalize_layout(k).code {
                 KeyCode::Esc => {
                     cancel_generation = generation.take();
                     Act::Close
@@ -319,16 +322,18 @@ impl App {
                 }
                 // Type printable keys; swallow other control chords so they don't land in
                 // the buffer (Ctrl+P is handled above).
-                KeyCode::Char(c) if !ctrl => {
-                    cancel_generation = generation.take();
-                    buf.push(c);
+                KeyCode::Char(_) if !ctrl => {
+                    if let KeyCode::Char(c) = k.code {
+                        cancel_generation = generation.take();
+                        buf.push(c);
+                    }
                     Act::None
                 }
                 _ => Act::None,
             },
             // A confirmation: y/⏎ accepts, anything else (n/Esc) cancels. The quit
             // confirm additionally offers d to detach — keeping every pane alive.
-            Some(Overlay::Confirm { action, .. }) => match k.code {
+            Some(Overlay::Confirm { action, .. }) => match normalize_layout(k).code {
                 KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
                     Act::Confirm(action.clone())
                 }
@@ -464,6 +469,7 @@ impl App {
     /// brew install), and Esc/`q`/`?` close it. Both update actions are guarded inside
     /// their handlers, so they're harmless no-ops when nothing's pending.
     fn about_key(&mut self, k: KeyEvent) {
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?') => self.overlay = None,
             KeyCode::Char('c') | KeyCode::Char('C') => self.check_now(),
@@ -483,6 +489,7 @@ impl App {
         let Some(Overlay::Agents(mut m)) = self.overlay.take() else {
             return;
         };
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Esc | KeyCode::Char('q') => return, // cancelled — overlay stays cleared
             KeyCode::Up | KeyCode::Char('k') => m.move_cursor(-1),
@@ -530,7 +537,7 @@ impl App {
         let reorders = k
             .modifiers
             .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT | KeyModifiers::CONTROL);
-        match k.code {
+        match normalize_layout(k).code {
             // Esc clears the search first (search-bar convention), then cancels.
             KeyCode::Esc => {
                 if !m.clear_filter() {
@@ -548,12 +555,14 @@ impl App {
             }
             KeyCode::Backspace => m.pop_filter(),
             // Anything else printable types into the search bar; chords stay free.
-            KeyCode::Char(c)
+            KeyCode::Char(_)
                 if !k
                     .modifiers
                     .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
             {
-                m.push_filter(c)
+                if let KeyCode::Char(c) = k.code {
+                    m.push_filter(c)
+                }
             }
             KeyCode::Enter if m.validate() => {
                 self.apply_workspace_manager(&m);
@@ -571,6 +580,7 @@ impl App {
             return;
         };
         let order = self.project_display_order();
+        let k = normalize_layout(k);
         match k.code {
             KeyCode::Esc | KeyCode::Char('q') => return,
             KeyCode::Up | KeyCode::Char('k') | KeyCode::Char('[') => {
@@ -629,7 +639,7 @@ impl App {
                 _ => {}
             },
             // Review: toggle autostart, ⏎ writes the process, Esc cancels.
-            Step::Review => match k.code {
+            Step::Review => match normalize_layout(k).code {
                 KeyCode::Esc => return,
                 KeyCode::Char('y') | KeyCode::Char('Y') => form.autostart = true,
                 KeyCode::Char('n') | KeyCode::Char('N') => form.autostart = false,
