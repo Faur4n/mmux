@@ -1056,6 +1056,7 @@ fn render_prompt(
         PromptKind::Commit { push: true } => "⏎ commit & push · esc cancel",
         PromptKind::NewBranch => "⏎ create & switch · esc cancel",
         PromptKind::NewWorktree => "⏎ create worktree · ^R another name · esc cancel",
+        PromptKind::Rename { .. } => "⏎ rename · esc cancel",
     };
     let value = if generating && buf.is_empty() {
         "generating… (type to cancel)"

@@ -1,5 +1,5 @@
 //! The command side of the [control socket](crate::control): `mmux ls`, `status`,
-//! `read`, `last`, `send`, `keys`, `answer`, `new`, `start`, `stop`, `restart`, `close`, `wait`,
+//! `read`, `last`, `send`, `keys`, `answer`, `new`, `start`, `stop`, `restart`, `close`, `rename`, `wait`,
 //! `ask`, `worktree new|rm`, `commit [cancel]`, `reload`. Each parses its arguments, finds the right running session
 //! ([`crate::control::locate`]), sends its request(s) and prints the answer — as
 //! text for people, or JSON with `--json` for scripts and agents.
@@ -50,7 +50,7 @@ const ASK_SETTLE: Duration = Duration::from_millis(500);
 /// The verbs this module owns — checked by [`crate::cli`] before anything else.
 pub const VERBS: &[&str] = &[
     "ls", "status", "read", "last", "send", "keys", "answer", "new", "start", "stop", "restart",
-    "close", "wait", "ask", "worktree", "commit", "reload",
+    "close", "rename", "wait", "ask", "worktree", "commit", "reload",
 ];
 
 /// Whether `arg` is a control verb.
@@ -349,6 +349,16 @@ fn build(a: &Args) -> Result<Cmd> {
             target: target()?,
             force: a.force,
         },
+        "rename" => {
+            let name = a.pos[1.min(a.pos.len())..].join(" ");
+            if name.trim().is_empty() {
+                bail!("`mmux rename` needs a target and a new name");
+            }
+            Cmd::Rename {
+                target: target()?,
+                name,
+            }
+        }
         "worktree" => match a.pos.first().map(String::as_str) {
             Some("new" | "add") => {
                 if a.command.is_some() {
@@ -1235,6 +1245,8 @@ prints the raw response instead of text.
     mmux close <t> [--force]        Close an agent/terminal (refused while busy
                                     unless --force); stop a process. `close self`
                                     closes your own pane, no --force needed
+    mmux rename <t> <name>          Rename an agent/terminal row in the list (also
+                                    the sidebar's `n`); processes are named in config
     mmux last <t>                   An agent's last reply (Claude/Codex/Pi/Grok: from
                                     its transcript; others: the end of its screen)
     mmux wait <t> [--idle|--exit] [-t 10m] [--settle 1.5s] [--tail N] [--no-background] [--last]

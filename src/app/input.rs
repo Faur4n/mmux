@@ -140,6 +140,8 @@ impl App {
             // Process-only: edit reopens the guided form on the selected process; delete
             // asks to confirm, then removes it from the config. No-ops on other rows.
             KeyCode::Char('e') => self.edit_selected(),
+            // Give an agent/terminal row a name you recognise in the list.
+            KeyCode::Char('n') => self.rename_selected(),
             KeyCode::Char('D') => self.delete_selected(),
             // Manage the built-in agent harnesses (add/remove, danger mode) — the popup
             // writes to the global config and reloads. Available from any sidebar row.

@@ -198,6 +198,8 @@ pub enum Cmd {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         project: Option<String>,
     },
+    /// Rename an agent/terminal row — the sidebar's `n`. Processes are named in config.
+    Rename { target: String, name: String },
     /// Re-read every config (global, projects, workspace manifest) live — the `R` key.
     /// Refused, with each parse error, when any config fails to load.
     Reload,

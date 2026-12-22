@@ -16,6 +16,33 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// Why `new_name` can't name session `i`: empty, shaped like a target handle or
+/// `self` (which would shadow how control commands address sessions), or already
+/// taken by another row in the same project. `None` when it's fine.
+fn rename_problem(sessions: &[Session], i: usize, new_name: &str) -> Option<String> {
+    let name = new_name.trim();
+    if name.is_empty() {
+        return Some("name can't be empty".into());
+    }
+    let lower = name.to_lowercase();
+    let digits = lower.starts_with('s') && lower.len() > 1;
+    if lower == "self" || (digits && lower[1..].chars().all(|c| c.is_ascii_digit())) {
+        return Some(format!(
+            "“{name}” looks like a session id or `self` — pick another name"
+        ));
+    }
+    let project = sessions[i].project;
+    let taken = sessions.iter().enumerate().any(|(j, s)| {
+        j != i && s.project == project && s.name.trim().to_lowercase() == lower
+    });
+    if taken {
+        return Some(format!(
+            "another session in this project is already called “{name}”"
+        ));
+    }
+    None
+}
+
 /// How long [`run_stop_commands_on_quit`](App::run_stop_commands_on_quit) waits for
 /// process teardown commands to finish before giving up, so a misbehaving `stop:` can't
 /// wedge quit indefinitely. Generous enough for a real `docker compose down`.
@@ -553,6 +580,41 @@ impl App {
     /// the [`do_stop`](Self::do_stop) confirmation. Resolved by name at accept time (not a
     /// stashed index) so a prune between opening the modal and confirming can't close the
     /// wrong row. Called from the confirmation ([`overlay_confirm`](super::App::overlay_confirm)).
+    /// Open the rename prompt on the selected agent/terminal row (`n`). Processes are
+    /// config-defined entries with fixed names, so they don't take a per-row name.
+    pub(crate) fn rename_selected(&mut self) {
+        let Some(Nav::Session(i)) = self.current_nav() else {
+            return;
+        };
+        let s = &self.sessions[i];
+        if matches!(s.kind, Kind::Agent | Kind::Terminal) {
+            self.overlay = Some(Overlay::rename_session(s.name.clone(), s.id));
+        }
+    }
+
+    /// Rename session `session_id` (an agent or terminal). The new name is what the
+    /// sidebar, `mmux ls` and target resolution show, and it rides along in the state
+    /// snapshot, so it survives a reopen. A renamed row no longer matches `Base #N`,
+    /// so a launcher edit on reload leaves it untouched.
+    pub(crate) fn rename_session(
+        &mut self,
+        session_id: u64,
+        new_name: &str,
+    ) -> Result<String, String> {
+        let Some(i) = self.sessions.iter().position(|s| s.id == session_id) else {
+            return Err("that session is gone".into());
+        };
+        if self.sessions[i].kind == Kind::Process {
+            return Err("processes are named in mmux.yaml — edit the config".into());
+        }
+        if let Some(problem) = rename_problem(&self.sessions, i, new_name) {
+            return Err(problem);
+        }
+        let name = new_name.trim().to_string();
+        self.sessions[i].name = name.clone();
+        Ok(name)
+    }
+
     pub(crate) fn close_named_session(&mut self, project: usize, name: &str) {
         if let Some(i) = self.sessions.iter().position(|s| {
             s.project == project && s.name == name && matches!(s.kind, Kind::Agent | Kind::Terminal)
@@ -1173,6 +1235,19 @@ mod tests {
     const NEW_PROC: &str = "processes:\n  - name: Dev\n    cmd: sh\n    args: [\"-c\", \"sleep 31\"]\n    env: {PORT: \"4000\"}\n";
     const OLD_AGENTS: &str = "agents:\n  - name: Bot\n    cmd: sh\n    args: [\"-c\", \"sleep 30\"]\n  - name: Other\n    cmd: sh\n";
     const NEW_AGENTS: &str = "agents:\n  - name: Bot\n    cmd: sh\n    args: [\"-c\", \"sleep 31\"]\n  - name: Other\n    cmd: sh\n";
+
+    #[test]
+    fn rename_rejects_empty_handles_self_and_duplicates() {
+        let c = cfg(OLD_AGENTS);
+        let sessions = vec![agent(&c, "Bot #1"), agent(&c, "Bot #2")];
+        assert_eq!(rename_problem(&sessions, 0, "review"), None);
+        assert!(rename_problem(&sessions, 0, "  ").is_some());
+        assert!(rename_problem(&sessions, 0, "s3").is_some());
+        assert!(rename_problem(&sessions, 0, "SELF").is_some());
+        assert!(rename_problem(&sessions, 0, "bot #2").is_some());
+        // Re-submitting its own name is fine.
+        assert_eq!(rename_problem(&sessions, 0, "Bot #1"), None);
+    }
 
     /// The reported bug: same name, edited command, `R` — and nothing seemed to take.
     /// A stopped row must adopt it outright and then read as settled, not changed.

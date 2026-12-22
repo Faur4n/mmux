@@ -69,6 +69,8 @@ pub(crate) enum PromptKind {
     /// the existing branch under the Branches cursor — so the common case is one
     /// keystroke; `Ctrl+R` rolls another suggestion.
     NewWorktree,
+    /// Rename an agent/terminal row, pre-filled with its current name.
+    Rename { session: u64 },
 }
 
 /// The deferred action a [`Overlay::Confirm`] runs when accepted.
@@ -133,6 +135,15 @@ impl Overlay {
             title: "New worktree",
             buf: prefill,
             kind: PromptKind::NewWorktree,
+            generation: None,
+        }
+    }
+
+    pub(crate) fn rename_session(name: String, session: u64) -> Overlay {
+        Overlay::Prompt {
+            title: "Rename session",
+            buf: name,
+            kind: PromptKind::Rename { session },
             generation: None,
         }
     }
@@ -428,6 +439,12 @@ impl App {
                 _ => {}
             },
             PromptKind::NewWorktree => self.create_worktree(&buf),
+            PromptKind::Rename { session } => {
+                match self.rename_session(session, &buf) {
+                    Ok(name) => self.flash(format!("renamed to “{name}”")),
+                    Err(e) => self.flash(e),
+                }
+            }
         }
     }
 

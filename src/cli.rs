@@ -203,6 +203,7 @@ CONTROL (drive a running session from scripts/agents; add --json for JSON):
     mmux new agent|terminal     Start one (-p project, template, --prompt, --cmd)
     mmux start|restart <t> [--wait]   Start/restart, optionally wait (-t, --tail N)
     mmux stop|close <t>         Stop a process / close an agent or terminal
+    mmux rename <t> <name>      Rename an agent/terminal row in the list (sidebar `n`)
     mmux wait <t> [--tail N] [--last]
                                 Wait until done; --last prints the reply on success
                                 (0 success, 4 failure; 2 timeout, 3 needs input)
@@ -223,7 +224,7 @@ mmux.local.yml deep-overrides the project file. See `mmux init`/`mmux docs`.
 A `workspace:` block bundles project folders into one session (`[`/`]` switches
 members).
 
-KEYS (sidebar):  ↑/↓ move · [ ] switch project · p projects (phone) · Enter open · s start · x close · r restart · a agents · w workspace (manifests only) · R reload config · ? about · d detach · q quit
+KEYS (sidebar):  ↑/↓ move · [ ] switch project · p projects (phone) · Enter open · s start · x close · r restart · n rename · a agents · w workspace (manifests only) · R reload config · ? about · d detach · q quit
 KEYS (terminal): keys go to the focused pane · Ctrl-b then h=back d=detach x=close c=native copy R=reload b=send Ctrl-b"#
     );
 }
@@ -427,6 +428,7 @@ CONTROL — drive a running session from scripts and agents
                                      #   Enter)
       mmux start|stop|restart "Dev server"   # stop on an agent/terminal = close
       mmux close s12 [--force]       # close an agent/terminal (busy ⇒ --force)
+      mmux rename s12 review         # name a row you recognise (sidebar `n`)
       mmux wait s12                  # block until the agent has finished working
                                      #   (background agents/shells included; exit 3
                                      #   if it needs input instead)

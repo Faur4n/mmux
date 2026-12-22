@@ -364,6 +364,16 @@ impl App {
                     message,
                 })
             }
+            Cmd::Rename { target, name } => {
+                let i = self.resolve_target(req, target)?;
+                let id = self.sessions[i].id;
+                self.rename_session(id, name)?;
+                self.flash(format!("ctl: renamed to “{}”", self.sessions[i].name));
+                to_value(Done {
+                    session: self.session_info(i),
+                    message: "renamed".into(),
+                })
+            }
             Cmd::Reload => {
                 let r = self.keep_selection(|app| app.reload());
                 // Whatever did load is applied either way; the caller most likely just
