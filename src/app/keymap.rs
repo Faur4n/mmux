@@ -65,6 +65,13 @@ pub fn encode_key(k: &KeyEvent, modes: KeyModes) -> Vec<u8> {
 
     let mut out: Vec<u8> = match k.code {
         Char(c) => {
+            // Under Kitty's disambiguate flag a modified printable key is CSI-u
+            // (`CSI 122;3u` for Alt+z); the legacy ESC prefix would read as a bare
+            // Escape plus a letter. Panes that never negotiated Kitty keep legacy
+            // bytes, so ordinary shells and editors are unchanged.
+            if alt && modes.kitty_flags & 1 != 0 {
+                return format!("\x1b[{};{}u", c as u32, kitty_modifier(k.modifiers)).into_bytes();
+            }
             if ctrl {
                 let b = (c as u8).to_ascii_uppercase();
                 if (0x40..0x80).contains(&b) {
@@ -418,6 +425,23 @@ mod tests {
         assert!(parse_key_name("F99").is_none());
         assert!(parse_key_name("C-").is_none());
         assert!(parse_key_name("✳ok").is_none());
+    }
+
+    #[test]
+    fn alt_char_uses_csi_u_when_kitty_negotiated() {
+        let alt = |c| key(KeyCode::Char(c), KeyModifiers::ALT);
+        assert_eq!(encode_key(&alt('z'), KITTY), b"\x1b[122;3u");
+        assert_eq!(encode_key(&alt('z'), LEGACY), b"\x1bz");
+        let ctrl_alt = key(
+            KeyCode::Char('x'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        );
+        assert_eq!(encode_key(&ctrl_alt, KITTY), b"\x1b[120;7u");
+        let shift_alt = key(
+            KeyCode::Char('T'),
+            KeyModifiers::SHIFT | KeyModifiers::ALT,
+        );
+        assert_eq!(encode_key(&shift_alt, KITTY), b"\x1b[84;4u");
     }
 
     #[test]
